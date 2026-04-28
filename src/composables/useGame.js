@@ -23,6 +23,8 @@ const TILE_COSTS = {
   residential: 12,
   commercial: 18,
   industrial: 20,
+  'terrain-water': 8,
+  'terrain-land': 5,
   road: 4,
   avenue: 9,
   pole: 6,
@@ -158,6 +160,8 @@ const TOOLS = [
       costLabel: `$${ZONE_TOOL_COSTS[type][density]}`
     }))
   ),
+  { id: 'terrain-water', label: 'Abrir Agua', swatch: '#4fc3f7', costLabel: '$8' },
+  { id: 'terrain-land', label: 'Aterrar', swatch: '#689f38', costLabel: '$5' },
   { id: 'road', label: 'Rua', swatch: '#757575', costLabel: '$4' },
   { id: 'avenue', label: 'Avenida', swatch: '#616161', costLabel: '$9' },
   { id: 'pole', label: 'Poste', swatch: '#795548', costLabel: '$6' },
@@ -2189,6 +2193,14 @@ function canPlaceRoad(cell) {
   return isLand(cell) && !cell.zone.type && cell.power.type !== 'hydro' && cell.water.type !== 'pump' && !cell.service.type
 }
 
+function canEditTerrainToWater(cell) {
+  return isLand(cell) && !cell.zone.type && !cell.road.type && !cell.power.type && !cell.water.type && !cell.service.type
+}
+
+function canEditTerrainToLand(cell) {
+  return isWaterTerrain(cell) && !cell.zone.type && !cell.road.type && !cell.power.type && !cell.water.type && !cell.service.type
+}
+
 function canPlacePower(tool, cell) {
   if (tool === 'hydro') {
     return isWaterTerrain(cell) && !cell.zone.type && !cell.road.type && !cell.power.type && !cell.water.type
@@ -2359,6 +2371,13 @@ function servicePlacementLabel(tool) {
   }[serviceId] ?? 'Servico urbano'
 }
 
+function terrainToolLabel(tool) {
+  return {
+    'terrain-water': 'Agua',
+    'terrain-land': 'Terra'
+  }[tool] ?? 'Terreno'
+}
+
 function roadLabel(type) {
   return {
     road: 'Rua',
@@ -2415,7 +2434,7 @@ function lineCells(start, end) {
 }
 
 function cellsForTool(tool, start, end) {
-  if (isZoneTool(tool) || tool === 'bulldoze') {
+  if (isZoneTool(tool) || tool === 'bulldoze' || tool === 'terrain-water' || tool === 'terrain-land') {
     return rectangleCells(start, end)
   }
 
@@ -2689,6 +2708,22 @@ export function useGame() {
       const meta = zoneToolMeta(tool)
       const sameZone = cell.zone.type === meta.baseType && cell.zone.plannedDensity === meta.densityLevel
       return { valid: !sameZone, reason: sameZone ? 'Esse zoneamento ja existe aqui.' : `Pode construir ${zoneLabel(meta.baseType)} ${plannedDensityLabel(meta.densityLevel).toLowerCase()}.` }
+    }
+
+    if (tool === 'terrain-water') {
+      if (!canEditTerrainToWater(cell)) {
+        return { valid: false, reason: 'So e possivel abrir agua em terra livre, sem estruturas.' }
+      }
+
+      return { valid: true, reason: 'Pode transformar este tile em agua.' }
+    }
+
+    if (tool === 'terrain-land') {
+      if (!canEditTerrainToLand(cell)) {
+        return { valid: false, reason: 'So e possivel aterrar agua livre, sem estruturas.' }
+      }
+
+      return { valid: true, reason: 'Pode transformar este tile em terra.' }
     }
 
     if (tool === 'road' || tool === 'avenue') {
@@ -3011,6 +3046,30 @@ export function useGame() {
     return true
   }
 
+  function applyTerrain(tool, cell) {
+    if (tool === 'terrain-water') {
+      if (!canEditTerrainToWater(cell)) {
+        statusMessage.value = 'So e possivel abrir agua em terra livre, sem zonas, vias ou redes.'
+        return false
+      }
+
+      cell.terrain = createTerrain('water')
+      return true
+    }
+
+    if (tool === 'terrain-land') {
+      if (!canEditTerrainToLand(cell)) {
+        statusMessage.value = 'So e possivel aterrar agua livre, sem estruturas.'
+        return false
+      }
+
+      cell.terrain = createTerrain('land')
+      return true
+    }
+
+    return false
+  }
+
   function applyPower(tool, cell) {
     if (tool === 'hydro' && !isWaterTerrain(cell)) {
       statusMessage.value = 'A hidroeletrica precisa ser colocada sobre um rio ou lago.'
@@ -3127,6 +3186,8 @@ export function useGame() {
 
     if (isZoneTool(tool)) {
       changed = applyZone(tool, cell)
+    } else if (tool === 'terrain-water' || tool === 'terrain-land') {
+      changed = applyTerrain(tool, cell)
     } else if (ROAD_TYPES.has(tool)) {
       changed = applyRoad(tool, cell)
     } else if (POWER_TYPES.has(tool)) {
@@ -3223,6 +3284,8 @@ export function useGame() {
           false
         )
         changed = true
+      } else if (tool === 'terrain-water' || tool === 'terrain-land') {
+        changed = applyTerrain(tool, cell)
       } else if (ROAD_TYPES.has(tool)) {
         cell.road = { type: tool }
         changed = true

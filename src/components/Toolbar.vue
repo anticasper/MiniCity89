@@ -23,6 +23,7 @@ const emit = defineEmits([
 ])
 
 const toolGroups = [
+  { id: 'terrain', label: 'Terreno', toolIds: ['terrain-water', 'terrain-land'] },
   { id: 'residential', label: 'Residencial', toolIds: ['residential-low', 'residential-medium', 'residential-high', 'residential-vertical'] },
   { id: 'commercial', label: 'Comercial', toolIds: ['commercial-low', 'commercial-medium', 'commercial-high', 'commercial-vertical'] },
   { id: 'industrial', label: 'Industrial', toolIds: ['industrial-low', 'industrial-medium', 'industrial-high', 'industrial-vertical'] },
@@ -55,6 +56,8 @@ function iconFor(toolId) {
   if (toolId.startsWith('fire')) return 'fire'
 
   return {
+    'terrain-water': 'terrain-water',
+    'terrain-land': 'terrain-land',
     road: 'road',
     avenue: 'avenue',
     pole: 'pole',
@@ -203,6 +206,15 @@ const visibilityOptions = [
                   <path d="M3 19V9l5 3V9l5 3V7h8v12" />
                   <path d="M3 19h18" />
                   <path d="M17 7V4M20 7V3" />
+                </svg>
+                <svg v-else-if="iconFor(tool.id) === 'terrain-water'" viewBox="0 0 24 24" class="h-6 w-6 fill-none stroke-current stroke-[1.8]">
+                  <path d="M12 4c3 3.8 5 6 5 8.6A5 5 0 0 1 7 12.6C7 10 9 7.8 12 4Z" />
+                  <path d="M4 19c1.4-1.1 2.8-1.1 4.2 0 1.4 1.1 2.8 1.1 4.2 0 1.4-1.1 2.8-1.1 4.2 0 1.4 1.1 2.8 1.1 4.2 0" />
+                </svg>
+                <svg v-else-if="iconFor(tool.id) === 'terrain-land'" viewBox="0 0 24 24" class="h-6 w-6 fill-none stroke-current stroke-[1.8]">
+                  <path d="M3 17h18" />
+                  <path d="M5 17 9 12l3 2 4-4 3 2 0 5" />
+                  <path d="M8 8h4" />
                 </svg>
                 <svg v-else-if="iconFor(tool.id) === 'road'" viewBox="0 0 24 24" class="h-6 w-6 fill-none stroke-current stroke-[1.8]">
                   <path d="M9 2h6l-1 20h-4z" />

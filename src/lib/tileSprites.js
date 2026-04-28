@@ -1,4 +1,38 @@
+import grassTileSrc from '../assets/tilesets/water/Grass_Tile.png'
+import waterFrame1 from '../assets/tilesets/water/32x32/Grass-Water_1.png'
+import waterFrame2 from '../assets/tilesets/water/32x32/Grass-Water_2.png'
+import waterFrame3 from '../assets/tilesets/water/32x32/Grass-Water_3.png'
+import waterFrame4 from '../assets/tilesets/water/32x32/Grass-Water_4.png'
+import waterFrame5 from '../assets/tilesets/water/32x32/Grass-Water_5.png'
+import waterFrame6 from '../assets/tilesets/water/32x32/Grass-Water_6.png'
+
 const svgCache = new Map()
+const WATER_TILESET_FRAMES = [waterFrame1, waterFrame2, waterFrame3, waterFrame4, waterFrame5, waterFrame6]
+export const WATER_TERRAIN_FRAME_SRCS = WATER_TILESET_FRAMES
+const WATER_TILESET_LAYOUT = { cols: 11, rows: 5 }
+const WATER_TILE_VARIANTS = {
+  isolated: { col: 3, row: 2 },
+  onlyLeft: { col: 2, row: 3 },
+  onlyDown: { col: 3, row: 0 },
+  onlyRight: { col: 0, row: 3 },
+  onlyUp: { col: 3, row: 2 },
+  horizontal: { col: 1, row: 3 },
+  vertical: { col: 3, row: 1 },
+  missingUpLeft: { col: 0, row: 0 },
+  missingUp: { col: 1, row: 0 },
+  missingUpRight: { col: 2, row: 0 },
+  missingLeft: { col: 2, row: 1 },
+  missingRight: { col: 0, row: 1 },
+  missingDownLeft: { col: 0, row: 2 },
+  missingDown: { col: 1, row: 2 },
+  missingDownRight: { col: 2, row: 2 },
+  innerAll: { col: 8, row: 4 },
+  innerMissingUpLeft: { col: 1, row: 1 },
+  innerMissingUpRight: { col: 1, row: 1 },
+  innerMissingDownLeft: { col: 1, row: 1 },
+  innerMissingDownRight: { col: 1, row: 1 },
+  full: { col: 10, row: 4 }
+}
 
 const SERVICE_LAYOUTS = {
   landfill: {
@@ -35,6 +69,27 @@ const SERVICE_LAYOUTS = {
 
 function spriteSpec(src, rotation = 0, options = {}) {
   return { src, rotation, ...options }
+}
+
+function sheetSpriteSpec(src, tileCol, tileRow, options = {}) {
+  return spriteSpec(src, 0, {
+    sheetCols: options.sheetCols ?? 1,
+    sheetRows: options.sheetRows ?? 1,
+    tileCol,
+    tileRow,
+    ...options
+  })
+}
+
+function animatedSheetSpriteSpec(frameSources, tileCol, tileRow, options = {}) {
+  return spriteSpec(frameSources[0], 0, {
+    animationFrames: frameSources,
+    sheetCols: options.sheetCols ?? 1,
+    sheetRows: options.sheetRows ?? 1,
+    tileCol,
+    tileRow,
+    ...options
+  })
 }
 
 function normalizedLevel(development) {
@@ -82,8 +137,75 @@ function connectionMask(grid, row, col, matcher) {
   }
 }
 
+function diagonalMask(grid, row, col, matcher) {
+  return {
+    upRight: row > 0 && col < grid[row].length - 1 && matcher(grid[row - 1][col + 1], 'upRight'),
+    downRight: row < grid.length - 1 && col < grid[row].length - 1 && matcher(grid[row + 1][col + 1], 'downRight'),
+    downLeft: row < grid.length - 1 && col > 0 && matcher(grid[row + 1][col - 1], 'downLeft'),
+    upLeft: row > 0 && col > 0 && matcher(grid[row - 1][col - 1], 'upLeft')
+  }
+}
+
 function maskKey(mask) {
   return `${Number(mask.up)}${Number(mask.right)}${Number(mask.down)}${Number(mask.left)}`
+}
+
+function waterTileVariant(mask, diagonals) {
+  const key = maskKey(mask)
+
+  const variantMap = {
+    '0000': WATER_TILE_VARIANTS.isolated,
+    '0001': WATER_TILE_VARIANTS.onlyLeft,
+    '0010': WATER_TILE_VARIANTS.onlyDown,
+    '0011': WATER_TILE_VARIANTS.missingUpRight,
+    '0100': WATER_TILE_VARIANTS.onlyRight,
+    '0101': WATER_TILE_VARIANTS.horizontal,
+    '0110': WATER_TILE_VARIANTS.missingUpLeft,
+    '0111': WATER_TILE_VARIANTS.missingUp,
+    '1000': WATER_TILE_VARIANTS.onlyUp,
+    '1001': WATER_TILE_VARIANTS.missingDownRight,
+    '1010': WATER_TILE_VARIANTS.vertical,
+    '1011': WATER_TILE_VARIANTS.missingLeft,
+    '1100': WATER_TILE_VARIANTS.missingDownLeft,
+    '1101': WATER_TILE_VARIANTS.missingDown,
+    '1110': WATER_TILE_VARIANTS.missingRight,
+    '1111': WATER_TILE_VARIANTS.full
+  }
+
+  if (key === '1111') {
+    const presentDiagonalCount = [
+      diagonals.upLeft,
+      diagonals.upRight,
+      diagonals.downRight,
+      diagonals.downLeft
+    ].filter(Boolean).length
+
+    if (presentDiagonalCount === 0) {
+      return WATER_TILE_VARIANTS.innerAll
+    }
+
+    if (presentDiagonalCount === 4) {
+      return WATER_TILE_VARIANTS.full
+    }
+
+    if (!diagonals.upLeft && diagonals.upRight && diagonals.downRight && diagonals.downLeft) {
+      return WATER_TILE_VARIANTS.innerMissingUpLeft
+    }
+
+    if (!diagonals.upRight && diagonals.upLeft && diagonals.downRight && diagonals.downLeft) {
+      return WATER_TILE_VARIANTS.innerMissingUpRight
+    }
+
+    if (!diagonals.downRight && diagonals.upLeft && diagonals.upRight && diagonals.downLeft) {
+      return WATER_TILE_VARIANTS.innerMissingDownRight
+    }
+
+    if (!diagonals.downLeft && diagonals.upLeft && diagonals.upRight && diagonals.downRight) {
+      return WATER_TILE_VARIANTS.innerMissingDownLeft
+    }
+  }
+
+  return variantMap[key] ?? WATER_TILE_VARIANTS.full
 }
 
 function svgDataUrl(svg) {
@@ -443,27 +565,6 @@ function serviceSheetSpec(type, level, offsetCol, offsetRow) {
   })
 }
 
-function landGroundSvg() {
-  return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="geometricPrecision">
-      <rect width="32" height="32" fill="#6d9c3d" />
-      <path d="M2 6h2v2H2zM8 10h2v2H8zM14 5h2v2h-2zM21 9h2v2h-2zM25 15h2v2h-2zM5 20h2v2H5zM12 24h2v2h-2zM19 19h2v2h-2zM26 25h2v2h-2z" fill="#8cbb54" opacity="0.7" />
-      <path d="M4 13h1v1H4zM10 16h1v1h-1zM17 12h1v1h-1zM23 22h1v1h-1zM28 8h1v1h-1zM7 27h1v1H7z" fill="#587f31" opacity="0.8" />
-    </svg>
-  `
-}
-
-function waterGroundSvg() {
-  return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="geometricPrecision">
-      <rect width="32" height="32" fill="#1e6e97" />
-      <path d="M0 7 C4 5, 8 9, 12 7 S20 5, 24 7 S28 9, 32 7" stroke="#54b9e5" stroke-width="1.5" fill="none" opacity="0.8" />
-      <path d="M0 18 C5 16, 9 20, 14 18 S22 16, 27 18 S30 20, 32 18" stroke="#7fdcff" stroke-width="1.5" fill="none" opacity="0.65" />
-      <path d="M3 25h2v1H3zM9 11h2v1H9zM15 22h2v1h-2zM22 12h2v1h-2zM27 26h2v1h-2z" fill="#b3efff" opacity="0.5" />
-    </svg>
-  `
-}
-
 function zoneSvg(type, level) {
   const palettes = {
     residential: {
@@ -671,22 +772,36 @@ function zoneSeedSvg(type) {
   `
 }
 
-function terrainWaterOverlaySvg() {
-  return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="geometricPrecision">
-      <rect width="32" height="32" fill="#38a8d8" opacity="0.35" />
-      <path d="M1 10 C6 8, 11 12, 16 10 S26 8, 31 10" stroke="#bff5ff" stroke-width="1.2" fill="none" opacity="0.55" />
-      <path d="M2 22 C8 20, 12 24, 18 22 S26 20, 30 22" stroke="#d8ffff" stroke-width="1" fill="none" opacity="0.45" />
-    </svg>
-  `
-}
+function groundSprite(grid, row, col, animationFrame = 0) {
+  const cell = grid[row][col]
 
-function groundSprite(cell) {
   if (cell.terrain.type === 'water') {
-    return transparentSpec('ground-water', waterGroundSvg)
+    const mask = connectionMask(
+      grid,
+      row,
+      col,
+      (neighbor) => neighbor.terrain.type === 'water'
+    )
+    const diagonals = diagonalMask(
+      grid,
+      row,
+      col,
+      (neighbor) => neighbor.terrain.type === 'water'
+    )
+    const variant = waterTileVariant(mask, diagonals)
+
+    return animatedSheetSpriteSpec(
+      WATER_TILESET_FRAMES,
+      variant.col,
+      variant.row,
+      {
+        sheetCols: WATER_TILESET_LAYOUT.cols,
+        sheetRows: WATER_TILESET_LAYOUT.rows
+      }
+    )
   }
 
-  return transparentSpec('ground-land', landGroundSvg)
+  return spriteSpec(grassTileSrc)
 }
 
 function zoneSprite(cell) {
@@ -759,14 +874,13 @@ function serviceSprite(row, col, cell) {
   return serviceSheetSpec(cell.service.type, cell.service.level, offsetCol, offsetRow)
 }
 
-export function spriteLayers(grid, row, col) {
+export function spriteLayers(grid, row, col, options = {}) {
   const cell = grid[row][col]
+  const animationFrame = options.animationFrame ?? 0
 
   return {
-    ground: groundSprite(cell),
-    terrainWater: cell.terrain.type === 'water'
-      ? transparentSpec('terrain-water-overlay', terrainWaterOverlaySvg)
-      : null,
+    ground: groundSprite(grid, row, col, animationFrame),
+    terrainWater: null,
     road: hasRoad(cell) ? roadSprite(grid, row, col) : null,
     zone: hasZone(cell) ? zoneSprite(cell) : null,
     service: hasService(cell) ? serviceSprite(row, col, cell) : null,

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { spriteLayers } from '../lib/tileSprites'
+import { spriteLayers, WATER_TERRAIN_FRAME_SRCS } from '../lib/tileSprites'
 
 const props = defineProps({
   dragPreview: {
@@ -62,6 +62,18 @@ const pendingInspectTile = ref(null)
 const viewportRef = ref(null)
 const columns = computed(() => props.grid[0]?.length ?? 0)
 const TILE_SIZE = 24
+const TERRAIN_FRAME_COUNT = 6
+const TERRAIN_FRAME_MS = 220
+const SHOW_WATER_DEBUG = false
+
+function preloadImage(src) {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve()
+    image.onerror = () => resolve()
+    image.src = src
+  })
+}
 
 function opacityFor(layer) {
   if (!props.layerVisibility[layer]) {
@@ -190,11 +202,35 @@ function layerSprite(rowIndex, colIndex) {
   return spriteLayers(props.grid, rowIndex, colIndex)
 }
 
+function waterTileDebugLabel(rowIndex, colIndex) {
+  const cell = props.grid[rowIndex]?.[colIndex]
+
+  if (!cell || cell.terrain.type !== 'water') {
+    return null
+  }
+
+  const ground = layerSprite(rowIndex, colIndex).ground
+
+  if (ground?.tileCol === undefined || ground?.tileRow === undefined) {
+    return null
+  }
+
+  return `${ground.tileCol},${ground.tileRow}`
+}
+
+function isAnimatedSprite(spec) {
+  return Array.isArray(spec?.animationFrames) && spec.animationFrames.length > 0
+}
+
 function spriteStyle(spec, layerOpacity) {
-  const backgroundSize = spec.spanCols && spec.spanRows
+  const backgroundSize = spec.sheetCols && spec.sheetRows
+    ? `${spec.sheetCols * 100}% ${spec.sheetRows * 100}%`
+    : spec.spanCols && spec.spanRows
     ? `${spec.spanCols * 100}% ${spec.spanRows * 100}%`
     : 'cover'
-  const backgroundPosition = spec.spanCols && spec.spanRows
+  const backgroundPosition = spec.sheetCols && spec.sheetRows
+    ? `${spec.sheetCols > 1 ? (spec.tileCol / (spec.sheetCols - 1)) * 100 : 0}% ${spec.sheetRows > 1 ? (spec.tileRow / (spec.sheetRows - 1)) * 100 : 0}%`
+    : spec.spanCols && spec.spanRows
     ? `${spec.spanCols > 1 ? (spec.offsetCol / (spec.spanCols - 1)) * 100 : 0}% ${spec.spanRows > 1 ? (spec.offsetRow / (spec.spanRows - 1)) * 100 : 0}%`
     : 'center'
 
@@ -206,6 +242,14 @@ function spriteStyle(spec, layerOpacity) {
     imageRendering: 'pixelated',
     opacity: layerOpacity,
     transform: `rotate(${spec.rotation}deg)`
+  }
+}
+
+function animatedFrameStyle(spec, frameSrc, frameIndex, layerOpacity) {
+  return {
+    ...spriteStyle({ ...spec, src: frameSrc }, layerOpacity),
+    animationDelay: `${-frameIndex * TERRAIN_FRAME_MS}ms`,
+    animationDuration: `${TERRAIN_FRAME_COUNT * TERRAIN_FRAME_MS}ms`
   }
 }
 
@@ -315,9 +359,11 @@ function scheduleCenterViewport() {
   })
 }
 
-onMounted(() => {
+onMounted(async () => {
   scheduleCenterViewport()
   window.setTimeout(centerViewport, 120)
+
+  await Promise.all(WATER_TERRAIN_FRAME_SRCS.map(preloadImage))
 
   window.addEventListener('mousemove', handleWindowMouseMove)
   window.addEventListener('mouseup', stopInteractions)
@@ -365,9 +411,18 @@ watch(
             @mouseup="stopInteractions"
           >
           <span
+            v-if="!isAnimatedSprite(layerSprite(rowIndex, colIndex).ground)"
             class="absolute inset-0"
             :style="spriteStyle(layerSprite(rowIndex, colIndex).ground, 1)"
           />
+          <template v-else>
+            <span
+              v-for="(frameSrc, frameIndex) in layerSprite(rowIndex, colIndex).ground.animationFrames"
+              :key="`${rowIndex}-${colIndex}-ground-${frameIndex}`"
+              class="water-animated-frame absolute inset-0"
+              :style="animatedFrameStyle(layerSprite(rowIndex, colIndex).ground, frameSrc, frameIndex, 1)"
+            />
+          </template>
           <span class="tile-gridline absolute inset-0" />
           <span
             v-if="layerSprite(rowIndex, colIndex).terrainWater"
@@ -437,6 +492,13 @@ watch(
           />
 
           <span
+            v-if="SHOW_WATER_DEBUG && waterTileDebugLabel(rowIndex, colIndex)"
+            class="absolute inset-0 z-20 flex items-center justify-center text-[9px] font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]"
+          >
+            {{ waterTileDebugLabel(rowIndex, colIndex) }}
+          </span>
+
+          <span
             v-if="cell.zone.type === 'residential'"
             class="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-stone-950 drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]"
             :style="{ opacity: markerOpacity('zone') }"
@@ -482,6 +544,10 @@ watch(
     inset 0 0 0 1px rgba(232, 236, 214, 0.12),
     inset -1px -1px 0 rgba(12, 18, 10, 0.3);
   pointer-events: none;
+}
+
+.water-animated-frame {
+  animation: water-frame-cycle steps(1) infinite;
 }
 
 .avenue-overlay {
@@ -566,6 +632,18 @@ watch(
 
   50% {
     transform: translate(-50%, -50%) scale(1.15);
+  }
+}
+
+@keyframes water-frame-cycle {
+  0%,
+  16.66% {
+    opacity: 1;
+  }
+
+  16.67%,
+  100% {
+    opacity: 0;
   }
 }
 </style>
